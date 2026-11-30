@@ -633,17 +633,25 @@ function loadSheetJsonp(url){
     document.head.appendChild(sc);
   });
 }
+function tsParse(c){
+  if(!c)return 0;
+  if(typeof c.v==='string'){const m=c.v.match(/^Date\((\d+),(\d+),(\d+)(?:,(\d+),(\d+),(\d+))?/);if(m)return new Date(+m[1],+m[2],+m[3],+(m[4]||0),+(m[5]||0),+(m[6]||0)).getTime()}
+  const t=String(c.f!=null?c.f:(c.v==null?'':c.v)).trim();
+  let m=t.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
+  if(m)return new Date(+m[3],+m[2]-1,+m[1],+(m[4]||0),+m[5]||0,+(m[6]||0)).getTime();
+  const q=Date.parse(t);return isNaN(q)?0:q;
+}
 function parsePhotoResponse(o){
   if(!o||(o.status!=='error'&&!o.table))throw new Error('Sheet tidak bisa dibaca (kemungkinan belum dibagikan untuk umum)');
   if(o.status==='error'){const er=(o.errors||[])[0]||{};throw new Error(er.detailed_message||er.message||'Sheet menolak permintaan')}
   const cols=o.table.cols.map(c=>String(c.label||'').trim().toLowerCase());
-  const ti=cols.indexOf('tanggal'),ki=cols.indexOf('kelas'),li=cols.indexOf('lokasi');
+  const tsi=cols.indexOf('timestamp'),ti=cols.indexOf('tanggal'),ki=cols.indexOf('kelas'),li=cols.indexOf('lokasi');
   const si=cols.map((c,k)=>/screens/.test(c)?k:-1).filter(k=>k>=0);
   if(ti<0||!si.length)throw new Error('Kolom Tanggal atau Screenshoot tidak ditemukan di sheet');
-  return o.table.rows.map(r=>{
+  return o.table.rows.map((r,ri)=>{
     const c=r.c||[];
     const ids=[...new Set(si.flatMap(k=>driveIds(c[k]&&(c[k].v||c[k].f))))];
-    return {date:parseSheetDate(c[ti]),kelas:ki>=0&&c[ki]?String(c[ki].v||'').trim():'',lokasi:li>=0&&c[li]?String(c[li].v||'').trim():'',ids};
+    return {ts:tsi>=0?tsParse(c[tsi]):0,seq:ri,date:parseSheetDate(c[ti]),kelas:ki>=0&&c[ki]?String(c[ki].v||'').trim():'',lokasi:li>=0&&c[li]?String(c[li].v||'').trim():'',ids};
   }).filter(x=>x.date&&x.ids.length);
 }
 function logDate(c){
@@ -859,7 +867,9 @@ Vue.createApp({
     allGoogleFailed(){return this.gSheets.every(x=>x.state==='error')},
     photoMap(){
       const m={};
-      this.photos.forEach(p=>{const k=dkey(p.date)+'|'+normKelas(p.kelas),lok=normKelas(p.lokasi=='-'?'':p.lokasi);(m[k]=m[k]||[]);p.ids.forEach(id=>{if(!m[k].some(x=>x.id===id))m[k].push({id,lok})})});
+      const latest=new Map();
+      this.photos.forEach(p=>{const g=dkey(p.date)+'|'+normKelas(p.kelas)+'|'+normKelas(p.lokasi=='-'?'':p.lokasi),o=latest.get(g);if(!o||p.ts>o.ts||(p.ts===o.ts&&p.seq>o.seq))latest.set(g,p)});
+      [...latest.values()].sort((a,b)=>a.seq-b.seq).forEach(p=>{const k=dkey(p.date)+'|'+normKelas(p.kelas),lok=normKelas(p.lokasi=='-'?'':p.lokasi);(m[k]=m[k]||[]);p.ids.forEach(id=>{if(!m[k].some(x=>x.id===id))m[k].push({id,lok})})});
       return m;
     },
     photoStatus(){
