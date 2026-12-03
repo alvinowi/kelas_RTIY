@@ -395,6 +395,10 @@ td.link{color:#008069;font-weight:500}
 .dlist li.on .dl{font-weight:600;color:#008069}
 .dlist li .dl{flex:1}
 .dlist input{accent-color:#00a884;width:16px;height:16px}
+.dlist li.dmonth{background:#f0f2f5;position:sticky;top:0;z-index:1;font-weight:600;border-top:1px solid #e9edef}
+.dlist li.dmonth label{padding:8px 16px}
+.dlist li.dmonth .dl{color:#008069;font-weight:700}
+.dlist li.dsub label{padding-left:36px}
 .dlist .dnone{padding:10px 16px;color:var(--mute)}
 .dfoot{display:flex;align-items:center;gap:8px;padding:8px 12px 0;border-top:1px solid var(--line);margin-top:6px}
 .dfoot .mute{flex:1;text-align:center}
@@ -1096,6 +1100,11 @@ Vue.createApp({
     sesiUOpts(){const m=new Map();this.sesiAll.forEach(p=>{if(!p.uk)return;const o=m.get(p.uk)||{key:p.uk,label:p.kelas,n:0};o.n++;m.set(p.uk,o)});const l=[...m.values()].sort((a,b)=>a.label.localeCompare(b.label));return l.length>=2?l:[]},
     sesiBOpts(){const m=new Map();this.sesiAll.forEach(p=>{const k=p.batch||'';m.set(k,(m.get(k)||0)+1)});const l=[...m.entries()].map(([k,n])=>({key:k,label:k?'Batch '+k:'Tanpa batch',n})).sort((a,b)=>a.key===''?1:b.key===''?-1:a.key.localeCompare(b.key,undefined,{numeric:true}));return l.some(x=>x.key)?l:[]},
     sesiDOpts(){const m=new Map();this.sesiAll.forEach(p=>{const o=m.get(p.dk)||{key:p.dk,label:p.dshort,n:0};o.n++;m.set(p.dk,o)});return [...m.values()].sort((a,b)=>a.key<b.key?1:-1)},
+    sesiDGroups(){
+      const m=new Map();
+      this.sesiDShown.forEach(o=>{const k=o.key.slice(0,7);if(!m.has(k)){const d=new Date(k+'-01T00:00:00');m.set(k,{key:k,label:d.toLocaleDateString('id-ID',{month:'long',year:'numeric'}),items:[],n:0})}const g=m.get(k);g.items.push(o);g.n+=o.n});
+      return [...m.values()].map(g=>{const c=g.items.filter(o=>this.sD.includes(o.key)).length;return {...g,sel:c,all:c===g.items.length,some:c>0&&c<g.items.length}});
+    },
     sesiDShown(){const q=this.sDateQ.trim().toLowerCase();return q?this.sesiDOpts.filter(o=>o.label.toLowerCase().includes(q)||o.key.includes(q)):this.sesiDOpts},
     sesiDBtn(){const n=this.sD.length;return n?(n===1?(this.sesiDOpts.find(o=>o.key===this.sD[0])||{label:'1 tanggal'}).label:n+' tanggal dipilih'):'Semua tanggal'},
     sesiActive(){return this.sU.length+this.sB.length+(this.sD.length?1:0)},
@@ -1240,6 +1249,7 @@ Vue.createApp({
     statOf(key){return this.rekapGroups.find(x=>x.key===key)},
     fontStep(d){this.fontAdj=Math.max(-5,Math.min(5,Math.round((this.fontAdj+d*0.25)*4)/4))},
     applyFont(){document.documentElement.style.setProperty('--fadj',(Number(this.fontAdj)||0)+'pt')},
+    toggleSMonth(g){const ks=g.items.map(o=>o.key);this.sD=g.all?this.sD.filter(x=>!ks.includes(x)):[...new Set([...this.sD,...ks])]},
     toggleS(arr,k){const a=this[arr];this[arr]=a.includes(k)?a.filter(x=>x!==k):[...a,k]},
     openSesiPage(p){
       this.sess=this.dailyBuilder(this.eRows,this.eRows,false,p.key)[0]||null;
@@ -1807,7 +1817,10 @@ Vue.createApp({
           <div class="dpanel" v-if="sDateOpen" role="group" aria-label="Pilih tanggal sesi">
             <input type="text" class="dsearch" v-model="sDateQ" placeholder="Cari tanggal, mis. Okt 2026..." aria-label="Cari tanggal">
             <ul class="dlist">
-              <li v-for="o in sesiDShown" :key="o.key" :class="{on:sD.includes(o.key)}"><label><input type="checkbox" :checked="sD.includes(o.key)" @change="toggleS('sD',o.key)"><span class="dl">{{o.label}}</span><small class="mute">{{o.n}} sesi</small></label></li>
+              <template v-for="g in sesiDGroups" :key="g.key">
+                <li class="dmonth" :class="{on:g.all||g.some}"><label><input type="checkbox" :checked="g.all" :indeterminate.prop="g.some" @change="toggleSMonth(g)" :aria-label="'Pilih semua tanggal '+g.label"><span class="dl">{{g.label}}</span><small class="mute">{{g.sel?g.sel+' dari '+g.items.length+' tanggal':g.items.length+' tanggal'}} &middot; {{g.n}} sesi</small></label></li>
+                <li v-for="o in g.items" :key="o.key" class="dsub" :class="{on:sD.includes(o.key)}"><label><input type="checkbox" :checked="sD.includes(o.key)" @change="toggleS('sD',o.key)"><span class="dl">{{o.label}}</span><small class="mute">{{o.n}} sesi</small></label></li>
+              </template>
               <li v-if="!sesiDShown.length" class="dnone">Tidak ada tanggal yang cocok.</li>
             </ul>
             <div class="dfoot"><button type="button" class="btn small" :disabled="!sD.length" @click="sD=[]">Hapus filter</button><span class="mute">Hanya tanggal yang ada sesi kelas. Terbaru di atas.</span><button type="button" class="btn small primary" @click="sDateOpen=false">Selesai</button></div>
